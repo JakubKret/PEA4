@@ -18,28 +18,80 @@ double calculateError(long long found, int optimal) {
     return ((double)(found - optimal) / optimal) * 100.0;
 }
 
-// =====================================================================
-// KOMBAJN BADAWCZY - GENERATOR SPRAWOZDANIA
-// =====================================================================
+
+void runGridSearch() {
+    std::string targetFile = "ftv170.atsp";
+    AtspGraph g;
+    if (!g.loadFromFile(targetFile)) {
+        std::cout << "[BLAD] Nie mozna wczytac pliku " << targetFile << "! Skopiuj go do folderu.\n";
+        return;
+    }
+
+
+    std::vector<int> popSizes = {100, 200};
+    std::vector<double> mutRates = {0.05, 0.15, 0.25};
+    std::vector<double> crossRates = {0.70, 0.85};
+
+    double limit = 60.0;
+    int opt = optimalValues[targetFile];
+
+    std::ofstream out("wyniki_5_5_gridsearch.csv");
+    out << "Plik;PopSize;MutRate;CrossRate;KosztZnaleziony;Blad(%);CzasZnalezienia(s)\n";
+
+    std::cout << "\n>>> START GRID SEARCH DLA " << targetFile << " <<<\n";
+    std::cout << "Testowanych kombinacji: " << (popSizes.size() * mutRates.size() * crossRates.size()) << "\n";
+    std::cout << "Szacowany czas: " << (popSizes.size() * mutRates.size() * crossRates.size()) << " minut.\n\n";
+
+    double bestError = 999999.0;
+    std::string bestParams = "";
+
+    for (int pop : popSizes) {
+        for (double pm : mutRates) {
+            for (double pc : crossRates) {
+                std::cout << "Test: Pop=" << pop << ", Pm=" << pm << ", Pc=" << pc << " ... " << std::flush;
+
+                GeneticAlgorithm ga(g);
+                ga.setParameters(limit, pop, pm, pc, 2, 1, 1);
+
+                GeneticResult res = ga.solve();
+                double err = calculateError(res.bestCost, opt);
+
+                out << targetFile << ";" << pop << ";" << pm << ";" << pc << ";"
+                    << res.bestCost << ";" << err << ";" << res.timeToFindBest << "\n";
+
+                std::cout << "Zakonczono! Blad: " << err << "%\n";
+
+                if (err < bestError) {
+                    bestError = err;
+                    bestParams = "Pop=" + std::to_string(pop) + ", Pm=" + std::to_string(pm) + ", Pc=" + std::to_string(pc);
+                }
+            }
+        }
+    }
+    out.close();
+    std::cout << "\n>>> ZAKONCZONO TUNING! <<<\n";
+    std::cout << "Najlepsze parametry: " << bestParams << " (Blad: " << bestError << "%)\n";
+    std::cout << "Dane zapisano do pliku 'wyniki_5_5_gridsearch.csv'\n";
+}
+
 void runAutomatedTests() {
     std::vector<std::string> allFiles = {
         "br17.atsp", "ftv33.atsp", "ftv38.atsp", "p43.atsp", "ry48p.atsp",
         "ftv55.atsp", "ftv70.atsp", "kro124p.atsp", "rbg323.atsp", "rbg403.atsp", "ftv170.atsp"
     };
 
-    double limitOthers = 60.0; // 1 min na iterację dla testow 3.5, 4.0, 4.5, 5.0
-    double limitRozmiar = 900.0; // 15 min dla testu rozmiaru (3.0)
+    double limitOthers = 60.0;
+    double limitRozmiar = 900.0;
 
     std::cout << "\n>>> START AUTOMATYCZNYCH BADAN <<<\n";
 
-    // 1. Ocena 3.0 - Wpływ rozmiaru (15 min)
     std::cout << "[1/5] Test 3.0: Zaleznosc czasu/bledu od rozmiaru (LIMIT = 15min)...\n";
     std::ofstream out1("wyniki_3_0_rozmiar.csv");
     out1 << "Plik;N;Optimum;KosztZnaleziony;SredniaPop;Blad(%);CzasZnalezieniaRekordu(s)\n";
     for (const auto& file : allFiles) {
         AtspGraph g; if (!g.loadFromFile(file)) continue;
         GeneticAlgorithm ga(g);
-        ga.setParameters(limitRozmiar, 100, 0.05, 0.8, 1, 1, 2); // Turniej, OX, Inwersja
+        ga.setParameters(limitRozmiar, 100, 0.05, 0.8, 1, 1, 2);
         std::cout << " -> " << file << "... " << std::flush;
         GeneticResult res = ga.solve();
         int opt = optimalValues[file];
@@ -49,7 +101,6 @@ void runAutomatedTests() {
     }
     out1.close();
 
-    // 2. Ocena 3.5 - Wpływ populacji
     std::cout << "\n[2/5] Test 3.5: Wplyw rozmiaru populacji...\n";
     std::ofstream out2("wyniki_3_5_populacja.csv");
     out2 << "Plik;RozmiarPopulacji;KosztZnaleziony;Blad(%);CzasZnalezieniaRekordu(s)\n";
@@ -67,7 +118,7 @@ void runAutomatedTests() {
     }
     out2.close();
 
-    // 3. Ocena 4.0 - Wpływ metody mutacji (Swap vs Inwersja)
+
     std::cout << "\n[3/5] Test 4.0: Wplyw metody mutacji...\n";
     std::ofstream out3("wyniki_4_0_mutacja.csv");
     out3 << "Plik;MetodaMutacji;KosztZnaleziony;Blad(%);CzasZnalezieniaRekordu(s)\n";
@@ -83,7 +134,6 @@ void runAutomatedTests() {
     }
     out3.close();
 
-    // 4. Ocena 4.5 - Wpływ metody krzyżowania (OX vs PMX)
     std::cout << "\n[4/5] Test 4.5: Wplyw metody krzyzowania...\n";
     std::ofstream out4("wyniki_4_5_krzyzowanie.csv");
     out4 << "Plik;MetodaKrzyzowania;KosztZnaleziony;Blad(%);CzasZnalezieniaRekordu(s)\n";
@@ -99,7 +149,6 @@ void runAutomatedTests() {
     }
     out4.close();
 
-    // 5. Ocena 5.0 - Wpływ metody selekcji (Turniej vs Ruletka)
     std::cout << "\n[5/5] Test 5.0: Wplyw metody selekcji...\n";
     std::ofstream out5("wyniki_5_0_selekcja.csv");
     out5 << "Plik;MetodaSelekcji;KosztZnaleziony;Blad(%);CzasZnalezieniaRekordu(s)\n";
@@ -122,15 +171,14 @@ int main() {
     AtspGraph graph;
     GeneticAlgorithm* ga = nullptr;
 
-    // Domyslne parametry algorytmu
     double timeLimit = 60.0;
     int populationSize = 100;
-    double mutationRate = 0.05;   // 5%
-    double crossoverRate = 0.80;  // 80%
+    double mutationRate = 0.05;
+    double crossoverRate = 0.80;
 
-    int selectionMethod = 1; // 1: Turniej, 2: Ruletka
-    int crossoverMethod = 1; // 1: OX (Order), 2: PMX
-    int mutationMethod = 2;  // 1: Swap, 2: Inwersja (Inwersja jest zazwyczaj lepsza dla TSP)
+    int selectionMethod = 1;
+    int crossoverMethod = 1;
+    int mutationMethod = 2;
 
     std::string currentFile = "";
 
@@ -199,6 +247,7 @@ int main() {
                 break;
             }
             case 10: runAutomatedTests(); break;
+            case 11: runGridSearch(); break;
         }
     } while (choice != 0);
 
